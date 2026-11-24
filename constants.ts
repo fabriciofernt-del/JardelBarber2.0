@@ -177,6 +177,7 @@ export const getAppointments = async (): Promise<Appointment[]> => {
 
 export const createAppointment = async (appt: Partial<Appointment>) => {
   try {
+    console.log('>>> [Frontend] Enviando agendamento para /api/criar-agendamento...');
     const response = await fetch('/api/criar-agendamento', {
       method: 'POST',
       headers: {
@@ -185,16 +186,23 @@ export const createAppointment = async (appt: Partial<Appointment>) => {
       body: JSON.stringify({ ...appt, tenant_id: TENANT_ID }),
     });
     
-    const contentType = response.headers.get('content-type');
-    if (contentType && contentType.includes('application/json')) {
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
       const result = await response.json();
       if (response.ok) {
-        return { error: null, data: result.data };
+        if (result.emailSent === false) {
+          console.warn('⚠️ [Frontend] Agendamento salvo pela API, mas o e-mail NÃO foi enviado:', result.emailError || 'Erro desconhecido no Resend');
+        } else {
+          console.log('✅ [Frontend] Agendamento salvo e e-mail disparado via Resend. emailId:', result.emailId);
+        }
+        return { error: null, data: result.data, emailSent: result.emailSent, emailId: result.emailId, emailError: result.emailError };
       }
-      console.warn('API /api/criar-agendamento error, falling back to direct Supabase insert:', result);
+      console.error('❌ [Frontend] Erro HTTP ' + response.status + ' em /api/criar-agendamento — usando fallback direto no Supabase (e-mail NÃO será enviado):', result);
+    } else {
+      console.warn('⚠️ [Frontend] /api/criar-agendamento retornou content-type inesperado (' + response.status + ' ' + contentType + ') — possível deploy estático sem backend. Usando fallback direto no Supabase (e-mail NÃO será enviado).');
     }
   } catch (err: any) {
-    console.warn('Could not reach /api/criar-agendamento, falling back to direct Supabase insert:', err);
+    console.warn('⚠️ [Frontend] Falha de rede ao chamar /api/criar-agendamento — usando fallback direto no Supabase (e-mail NÃO será enviado):', err);
   }
 
   // Fallback to direct Supabase insert
@@ -259,6 +267,7 @@ export const createMonthlyPackageAppointments = async (packageData: {
   appointments: { start_time: string; end_time: string }[];
 }) => {
   try {
+    console.log('>>> [Frontend] Enviando pacote mensal para /api/criar-agendamento...');
     const response = await fetch('/api/criar-agendamento', {
       method: 'POST',
       headers: {
@@ -271,16 +280,23 @@ export const createMonthlyPackageAppointments = async (packageData: {
       }),
     });
     
-    const contentType = response.headers.get('content-type');
-    if (contentType && contentType.includes('application/json')) {
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
       const result = await response.json();
       if (response.ok) {
-        return { error: null, data: result.data };
+        if (result.emailSent === false) {
+          console.warn('⚠️ [Frontend] Pacote mensal salvo pela API, mas o e-mail NÃO foi enviado:', result.emailError || 'Erro desconhecido no Resend');
+        } else {
+          console.log('✅ [Frontend] Pacote mensal salvo e e-mail disparado via Resend. emailId:', result.emailId);
+        }
+        return { error: null, data: result.data, emailSent: result.emailSent, emailId: result.emailId, emailError: result.emailError };
       }
-      console.warn('API /api/criar-agendamento error for package, falling back to direct Supabase insert:', result);
+      console.error('❌ [Frontend] Erro HTTP ' + response.status + ' em /api/criar-agendamento (pacote) — usando fallback direto no Supabase (e-mail NÃO será enviado):', result);
+    } else {
+      console.warn('⚠️ [Frontend] /api/criar-agendamento (pacote) retornou content-type inesperado (' + response.status + ' ' + contentType + ') — possível deploy estático sem backend. Usando fallback direto no Supabase (e-mail NÃO será enviado).');
     }
   } catch (err: any) {
-    console.warn('Could not reach /api/criar-agendamento for package, falling back to direct Supabase insert:', err);
+    console.warn('⚠️ [Frontend] Falha de rede ao chamar /api/criar-agendamento (pacote) — usando fallback direto no Supabase (e-mail NÃO será enviado):', err);
   }
 
   // Fallback to direct Supabase insert

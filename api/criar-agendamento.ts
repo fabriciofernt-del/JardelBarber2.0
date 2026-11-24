@@ -1,139 +1,229 @@
 import { Resend } from 'resend';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
 
 dotenv.config({ path: '.env.local', override: true });
 dotenv.config({ override: true });
 
-// Chaves com fallbacks seguros para evitar falhas silenciosas
-const SUPABASE_URL = 
-  process.env.SUPABASE_URL || 
-  process.env.VITE_SUPABASE_URL || 
-  'https://jqrtyqsnoskeyfcffjdx.supabase.co';
+// Normaliza SUPABASE_URL removendo sufixos como /rest/v1/ que quebram o SDK (@supabase/supabase-js)
+function normalizeSupabaseUrl(rawUrl?: string): string {
+  const fallback = 'https://jqrtyqsnoskeyfcffjdx.supabase.co';
+  if (!rawUrl) return fallback;
+  const cleaned = rawUrl.trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+  return cleaned || fallback;
+}
 
-const SUPABASE_KEY = 
-  process.env.SUPABASE_SERVICE_ROLE_KEY || 
-  process.env.SUPABASE_KEY || 
-  process.env.VITE_SUPABASE_ANON_KEY || 
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpxcnR5cXNub3NrZXlmY2ZmamR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzEyNjMzOTQsImV4cCI6MjA4NjgzOTM5NH0.lebb9Rx3yed8rxJNTbHluW5nzwsV86iAZHsp5OS0sbo';
+function getConfig() {
+  const rawSupabaseUrl =
+    process.env.SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL ||
+    '';
 
-const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
+  const supabaseUrl = normalizeSupabaseUrl(rawSupabaseUrl);
 
-const EMAIL_DESTINO = 
-  process.env.EMAIL_DESTINO || 
-  'jardeldssbarbeiro@gmail.com';
+  const supabaseKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpxcnR5cXNub3NrZXlmY2ZmamR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzEyNjMzOTQsImV4cCI6MjA4NjgzOTM5NH0.lebb9Rx3yed8rxJNTbHluW5nzwsV86iAZHsp5OS0sbo';
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: false }
-});
+  const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
+  const emailRemetente = (
+    process.env.EMAIL_REMETENTE ||
+    'Barbearia do Jardel <contato@barbeariadojardel.com.br>'
+  ).trim();
+  const emailDestinoRaw = (
+    process.env.EMAIL_DESTINO ||
+    'jardeldssbarbeiro@gmail.com'
+  ).trim();
+  const destinatarios = emailDestinoRaw
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean);
 
-const resend = RESEND_API_KEY ? new Resend(RESEND_API_KEY) : null;
+  return {
+    rawSupabaseUrl,
+    supabaseUrl,
+    supabaseKey,
+    resendApiKey,
+    emailRemetente,
+    destinatarios,
+  };
+}
+
+function getSupabaseClient(): SupabaseClient {
+  const { supabaseUrl, supabaseKey } = getConfig();
+  return createClient(supabaseUrl, supabaseKey, {
+    auth: { persistSession: false },
+  });
+}
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 // Helper para formatar data e horário em pt-BR
 function formatDateTime(isoString: string): { data: string; hora: string; diaSemana: string } {
   if (!isoString) return { data: '', hora: '', diaSemana: '' };
   const [datePart, timePart = '00:00'] = isoString.split('T');
   if (!datePart) return { data: isoString, hora: '', diaSemana: '' };
-  
+
   const [year, month, day] = datePart.split('-');
   const hora = timePart.substring(0, 5);
   const data = `${day}/${month}/${year}`;
-  
+
   const dateObj = new Date(Number(year), Number(month) - 1, Number(day));
   const diaSemana = dateObj.toLocaleDateString('pt-BR', { weekday: 'long' });
-  
+
   return { data, hora, diaSemana };
 }
 
-// Envia e-mail com fallback caso o domínio customizado não esteja ativo
+// Envia e-mail via SDK oficial do Resend com logs detalhados e sem mascarar falhas
 async function sendResendEmail(params: {
   to: string[];
   subject: string;
   html: string;
-}) {
-  if (!resend) {
-    console.warn('Resend não configurado: RESEND_API_KEY ausente.');
-    return { data: null, error: null };
+}): Promise<{ data: { id: string } | null; error: { message: string; name?: string } | null }> {
+  const { resendApiKey, emailRemetente } = getConfig();
+
+  console.log('>>> [Resend] Verificando configuração de envio:', {
+    resendApiKeyConfigured: Boolean(resendApiKey),
+    resendApiKeyLength: resendApiKey.length,
+    from: emailRemetente,
+    to: params.to,
+    subject: params.subject,
+  });
+
+  if (!resendApiKey) {
+    const missingErr = {
+      name: 'MissingApiKey',
+      message: 'RESEND_API_KEY não está configurada no ambiente do servidor.',
+    };
+    console.error('<<< [Resend] Abortado:', missingErr.message);
+    return { data: null, error: missingErr };
   }
+
+  if (!params.to || params.to.length === 0) {
+    const missingRecipientErr = {
+      name: 'MissingRecipient',
+      message: 'Nenhum destinatário (EMAIL_DESTINO) definido para envio do e-mail.',
+    };
+    console.error('<<< [Resend] Abortado:', missingRecipientErr.message);
+    return { data: null, error: missingRecipientErr };
+  }
+
+  const resend = new Resend(resendApiKey);
+
   try {
+    console.log('>>> [Resend] Chamando POST https://api.resend.com/emails via SDK...');
     const response = await resend.emails.send({
-      from: 'Barbearia do Jardel <notificacoes@barbeariadojardel.com.br>',
+      from: emailRemetente,
       to: params.to,
       subject: params.subject,
-      html: params.html
+      html: params.html,
     });
 
+    console.log('<<< [Resend] Resposta recebida da API:', JSON.stringify({
+      data: response.data,
+      error: response.error,
+    }));
+
     if (response.error) {
-      console.warn('Tentativa com domínio customizado retornou erro, tentando onboarding@resend.dev:', response.error);
-      const fallbackResponse = await resend.emails.send({
-        from: 'Barbearia do Jardel <onboarding@resend.dev>',
-        to: params.to,
-        subject: params.subject,
-        html: params.html
-      });
-      return fallbackResponse;
+      console.error('<<< [Resend] A API Resend retornou erro:', response.error);
+      return {
+        data: null,
+        error: {
+          name: response.error.name || 'ResendApiError',
+          message: response.error.message || JSON.stringify(response.error),
+        },
+      };
     }
-    return response;
-  } catch (err) {
-    console.warn('Erro ao disparar Resend com domínio principal, usando fallback:', err);
-    return await resend.emails.send({
-      from: 'Barbearia do Jardel <onboarding@resend.dev>',
-      to: params.to,
-      subject: params.subject,
-      html: params.html
-    });
+
+    return {
+      data: response.data,
+      error: null,
+    };
+  } catch (err: any) {
+    console.error('<<< [Resend] Exceção ao chamar a API Resend:', err);
+    return {
+      data: null,
+      error: {
+        name: err?.name || 'ResendException',
+        message: err?.message || String(err),
+      },
+    };
   }
 }
 
 // Resolver o service_id real no Supabase para evitar violação de Foreign Key
-async function resolveService(serviceId: number | string, serviceName?: string): Promise<{ id: number; name: string }> {
+async function resolveService(
+  supabase: SupabaseClient,
+  serviceId: number | string,
+  serviceName?: string
+): Promise<{ id: number; name: string }> {
   try {
-    const { data: services } = await supabase.from('services').select('id, name').order('id');
+    const { data: services, error } = await supabase.from('services').select('id, name').order('id');
+    if (error) {
+      console.error('[criar-agendamento] Erro ao consultar tabela services:', error);
+    }
     if (services && services.length > 0) {
-      // 1. Tentar encontrar por ID exato
       const numericId = Number(serviceId);
       const byId = services.find(s => s.id === numericId);
       if (byId) return byId;
 
-      // 2. Se for ID de pacote mockado (991 / 992) ou nome de pacote
       const nameLower = (serviceName || '').toLowerCase();
       if (numericId === 991 || (nameLower.includes('4 cortes') && !nameLower.includes('barba'))) {
-        const pkg = services.find(s => s.name.toLowerCase().includes('4 cortes') && !s.name.toLowerCase().includes('barba'));
+        const pkg = services.find(
+          s => s.name.toLowerCase().includes('4 cortes') && !s.name.toLowerCase().includes('barba')
+        );
         if (pkg) return pkg;
       }
       if (numericId === 992 || (nameLower.includes('4 cortes') && nameLower.includes('barba'))) {
-        const pkg = services.find(s => s.name.toLowerCase().includes('4 cortes') && s.name.toLowerCase().includes('barba'));
+        const pkg = services.find(
+          s => s.name.toLowerCase().includes('4 cortes') && s.name.toLowerCase().includes('barba')
+        );
         if (pkg) return pkg;
       }
 
-      // 3. Tentar encontrar pelo nome
       if (serviceName) {
         const byName = services.find(s => s.name.toLowerCase() === serviceName.toLowerCase());
         if (byName) return byName;
       }
 
-      // 4. Fallback para o primeiro serviço ativo do banco
       return services[0];
     }
   } catch (err) {
-    console.error('Erro ao consultar tabela services:', err);
+    console.error('[criar-agendamento] Exceção ao consultar tabela services:', err);
   }
 
   return { id: Number(serviceId) || 1, name: serviceName || 'Atendimento' };
 }
 
 // Obter nome do profissional
-async function resolveProfessionalName(proId: number | string, fallbackName?: string): Promise<string> {
+async function resolveProfessionalName(
+  supabase: SupabaseClient,
+  proId: number | string,
+  fallbackName?: string
+): Promise<string> {
   if (fallbackName) return fallbackName;
   try {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('professionals')
       .select('name')
       .eq('id', Number(proId))
       .maybeSingle();
+    if (error) {
+      console.error('[criar-agendamento] Erro ao consultar profissional:', error);
+    }
     if (data?.name) return data.name;
   } catch (err) {
-    console.error('Erro ao consultar profissional:', err);
+    console.error('[criar-agendamento] Exceção ao consultar profissional:', err);
   }
   return 'Jardel';
 }
@@ -152,45 +242,57 @@ export default async function handler(req: any, res: any) {
     return res.status(405).json({ error: 'Método não permitido. Use POST.' });
   }
 
+  const config = getConfig();
+  console.log('>>> [criar-agendamento] Requisição POST recebida:', {
+    rawSupabaseUrlHadRestSuffix: /\/rest\/v1\/?$/i.test(config.rawSupabaseUrl),
+    supabaseUrl: config.supabaseUrl,
+    hasSupabaseKey: Boolean(config.supabaseKey),
+    resendApiKeyConfigured: Boolean(config.resendApiKey),
+    emailRemetente: config.emailRemetente,
+    destinatarios: config.destinatarios,
+  });
+
+  const supabase = getSupabaseClient();
+
   try {
     const dados = req.body || {};
 
-    const nomeCliente = dados.user_name || dados.nome || dados.client_name || 'Cliente';
-    const telefoneCliente = dados.user_phone || dados.telefone || dados.client_phone || 'Não informado';
-    const emailCliente = dados.user_email || dados.email || dados.client_email || null;
+    const nomeCliente = String(dados.user_name || dados.nome || dados.client_name || 'Cliente').trim();
+    const telefoneCliente = String(dados.user_phone || dados.telefone || dados.client_phone || 'Não informado').trim();
+    const emailClienteRaw = dados.user_email || dados.email || dados.client_email || null;
+    const emailCliente = emailClienteRaw ? String(emailClienteRaw).trim() : null;
     const tenantId = Number(dados.tenant_id) || 1;
     const professionalId = Number(dados.professional_id) || 1;
 
     // Resolver serviço e profissional reais
-    const resolvedService = await resolveService(dados.service_id, dados.service_name);
-    const professionalName = await resolveProfessionalName(professionalId, dados.professional_name);
+    const resolvedService = await resolveService(supabase, dados.service_id, dados.service_name);
+    const professionalName = await resolveProfessionalName(supabase, professionalId, dados.professional_name);
 
     // =========================================================================
     // CASO 1: PACOTE MENSAL (4 HORÁRIOS)
     // =========================================================================
-    const isMonthlyPackage = 
-      Boolean(dados.is_monthly_package) || 
+    const isMonthlyPackage =
+      Boolean(dados.is_monthly_package) ||
       (Array.isArray(dados.appointments) && dados.appointments.length === 4) ||
       (Array.isArray(dados.selected_slots) && dados.selected_slots.length === 4) ||
       resolvedService.name.toLowerCase().includes('pacote mensal') ||
       resolvedService.name.toLowerCase().includes('4 cortes');
 
     if (isMonthlyPackage && (Array.isArray(dados.appointments) || Array.isArray(dados.selected_slots))) {
-      const slots: Array<{ start_time: string; end_time?: string }> = 
+      const slots: Array<{ start_time: string; end_time?: string }> =
         dados.appointments || dados.selected_slots;
 
       if (!slots || slots.length < 4) {
-        return res.status(400).json({ 
+        return res.status(400).json({
           error: 'Um pacote mensal requer a seleção de exatamente 4 horários.',
-          receivedCount: slots ? slots.length : 0
+          receivedCount: slots ? slots.length : 0,
         });
       }
 
-      // Preparar os 4 registros limpando colunas extras que quebrariam a query SQL
-      const recordsToInsert = slots.slice(0, 4).map((slot, index) => {
+      const recordsToInsert = slots.slice(0, 4).map(slot => {
         const startTime = slot.start_time;
         let endTime = slot.end_time;
-        if (!endTime) {
+        if (!endTime && startTime) {
           const startDate = new Date(startTime);
           const endDate = new Date(startDate.getTime() + 45 * 60000);
           endTime = `${startTime.split('T')[0]}T${String(endDate.getHours()).padStart(2, '0')}:${String(endDate.getMinutes()).padStart(2, '0')}:00`;
@@ -205,7 +307,7 @@ export default async function handler(req: any, res: any) {
           professional_id: professionalId,
           start_time: startTime,
           end_time: endTime,
-          status: 'pendente'
+          status: 'pendente',
         };
       });
 
@@ -218,14 +320,14 @@ export default async function handler(req: any, res: any) {
       console.log('<<< [criar-agendamento] DEPOIS DO INSERT (Pacote) - error:', insertError, 'data count:', insertedData?.length);
 
       if (insertError) {
-        console.error('Erro ao salvar os 4 agendamentos no Supabase:', insertError);
-        return res.status(500).json({ 
-          error: 'Erro ao salvar os 4 agendamentos no banco de dados', 
-          details: insertError.message 
+        console.error('❌ [criar-agendamento] Erro ao salvar os 4 agendamentos no Supabase:', insertError);
+        return res.status(500).json({
+          error: 'Erro ao salvar os 4 agendamentos no banco de dados',
+          details: insertError.message,
         });
       }
 
-      console.log('4 agendamentos do pacote mensal salvos com sucesso no Supabase:', insertedData?.length);
+      console.log('✅ [criar-agendamento] 4 agendamentos do pacote mensal salvos no Supabase:', insertedData?.length);
 
       // 2. Formatando as 4 datas para o corpo do e-mail
       const datesFormattedList = recordsToInsert.map((rec, idx) => {
@@ -234,17 +336,21 @@ export default async function handler(req: any, res: any) {
           index: idx + 1,
           data,
           hora,
-          diaSemana
+          diaSemana,
         };
       });
 
-      const datesHtmlRows = datesFormattedList.map(item => `
+      const datesHtmlRows = datesFormattedList
+        .map(
+          item => `
         <tr style="border-bottom: 1px solid #262626;">
           <td style="padding: 12px 16px; font-weight: bold; color: #f59e0b;">${item.index}º Corte</td>
-          <td style="padding: 12px 16px; color: #ffffff;">${item.data} <span style="color: #a3a3a3; font-size: 12px;">(${item.diaSemana})</span></td>
-          <td style="padding: 12px 16px; color: #ffffff; font-weight: bold;">${item.hora}</td>
+          <td style="padding: 12px 16px; color: #ffffff;">${escapeHtml(item.data)} <span style="color: #a3a3a3; font-size: 12px;">(${escapeHtml(item.diaSemana)})</span></td>
+          <td style="padding: 12px 16px; color: #ffffff; font-weight: bold;">${escapeHtml(item.hora)}</td>
         </tr>
-      `).join('');
+      `
+        )
+        .join('');
 
       // 3. Enviar o e-mail via Resend listando as 4 datas
       const emailHtml = `
@@ -256,11 +362,11 @@ export default async function handler(req: any, res: any) {
 
           <div style="background-color: #171717; border-left: 4px solid #f59e0b; padding: 18px; border-radius: 8px; margin-bottom: 24px;">
             <h2 style="color: #ffffff; margin-top: 0; font-size: 18px; margin-bottom: 12px;">👑 Novo Pacote Mensal Confirmado!</h2>
-            <p style="margin: 4px 0; color: #d4d4d4;"><strong>Cliente:</strong> ${nomeCliente}</p>
-            <p style="margin: 4px 0; color: #d4d4d4;"><strong>WhatsApp:</strong> ${telefoneCliente}</p>
-            ${emailCliente ? `<p style="margin: 4px 0; color: #d4d4d4;"><strong>E-mail:</strong> ${emailCliente}</p>` : ''}
-            <p style="margin: 4px 0; color: #d4d4d4;"><strong>Plano:</strong> <span style="color: #f59e0b; font-weight: bold;">${resolvedService.name}</span></p>
-            <p style="margin: 4px 0; color: #d4d4d4;"><strong>Profissional:</strong> ${professionalName}</p>
+            <p style="margin: 4px 0; color: #d4d4d4;"><strong>Cliente:</strong> ${escapeHtml(nomeCliente)}</p>
+            <p style="margin: 4px 0; color: #d4d4d4;"><strong>WhatsApp:</strong> ${escapeHtml(telefoneCliente)}</p>
+            ${emailCliente ? `<p style="margin: 4px 0; color: #d4d4d4;"><strong>E-mail:</strong> ${escapeHtml(emailCliente)}</p>` : ''}
+            <p style="margin: 4px 0; color: #d4d4d4;"><strong>Plano:</strong> <span style="color: #f59e0b; font-weight: bold;">${escapeHtml(resolvedService.name)}</span></p>
+            <p style="margin: 4px 0; color: #d4d4d4;"><strong>Profissional:</strong> ${escapeHtml(professionalName)}</p>
           </div>
 
           <div style="margin-bottom: 24px;">
@@ -289,27 +395,27 @@ export default async function handler(req: any, res: any) {
         </div>
       `;
 
-      const destinatarios = [EMAIL_DESTINO];
-
       const { data: emailData, error: emailError } = await sendResendEmail({
-        to: destinatarios,
+        to: config.destinatarios,
         subject: `👑 Novo Pacote Mensal (4 Cortes) - ${nomeCliente}`,
-        html: emailHtml
+        html: emailHtml,
       });
 
+      const emailSent = Boolean(emailData?.id && !emailError);
       if (emailError) {
-        console.error('Aviso ao enviar e-mail com Resend (mas os 4 registros foram salvos):', emailError);
-      } else {
-        console.log('E-mail do pacote mensal com as 4 datas enviado com sucesso:', emailData);
+        console.error('⚠️ [criar-agendamento] Pacote salvo, mas houve falha no envio de e-mail via Resend:', emailError);
+      } else if (emailSent) {
+        console.log('✅ [criar-agendamento] E-mail do pacote mensal enviado com sucesso. ID:', emailData?.id);
       }
 
-      return res.status(200).json({ 
-        success: true, 
+      return res.status(200).json({
+        success: true,
         isMonthlyPackage: true,
         count: recordsToInsert.length,
         data: insertedData,
-        emailId: emailData?.id,
-        emailSent: !emailError
+        emailSent,
+        emailId: emailData?.id || null,
+        emailError: emailError ? emailError.message : null,
       });
     }
 
@@ -317,6 +423,12 @@ export default async function handler(req: any, res: any) {
     // CASO 2: AGENDAMENTO AVULSO (CORTE, BARBA, COMBO, ETC.)
     // =========================================================================
     const startTime = dados.start_time;
+    if (!startTime || typeof startTime !== 'string') {
+      return res.status(400).json({
+        error: 'O campo start_time é obrigatório para criar o agendamento.',
+      });
+    }
+
     let endTime = dados.end_time;
     if (!endTime && startTime) {
       const startDate = new Date(startTime);
@@ -324,7 +436,6 @@ export default async function handler(req: any, res: any) {
       endTime = `${startTime.split('T')[0]}T${String(endDate.getHours()).padStart(2, '0')}:${String(endDate.getMinutes()).padStart(2, '0')}:00`;
     }
 
-    // Filtrar apenas campos aceitos na tabela appointments
     const appointmentRecord = {
       tenant_id: tenantId,
       user_name: nomeCliente,
@@ -334,7 +445,7 @@ export default async function handler(req: any, res: any) {
       professional_id: professionalId,
       start_time: startTime,
       end_time: endTime,
-      status: dados.status || 'pendente'
+      status: dados.status || 'pendente',
     };
 
     // 1. Salvar no Supabase
@@ -347,14 +458,14 @@ export default async function handler(req: any, res: any) {
     console.log('<<< [criar-agendamento] DEPOIS DO INSERT (Avulso) - error:', singleError, 'data:', singleData);
 
     if (singleError) {
-      console.error('Erro ao salvar agendamento avulso no Supabase:', singleError);
-      return res.status(500).json({ 
-        error: 'Erro ao salvar no banco de dados', 
-        details: singleError.message 
+      console.error('❌ [criar-agendamento] Erro ao salvar agendamento avulso no Supabase:', singleError);
+      return res.status(500).json({
+        error: 'Erro ao salvar no banco de dados',
+        details: singleError.message,
       });
     }
 
-    console.log('Agendamento avulso salvo com sucesso no Supabase:', singleData?.id);
+    console.log('✅ [criar-agendamento] Agendamento avulso salvo com sucesso no Supabase:', singleData?.id);
 
     // 2. Formatar data e horário para o e-mail
     const { data: dataFormatada, hora: horaFormatada, diaSemana } = formatDateTime(startTime);
@@ -369,13 +480,13 @@ export default async function handler(req: any, res: any) {
 
         <div style="background-color: #171717; border-left: 4px solid #f59e0b; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
           <h2 style="color: #ffffff; margin-top: 0; font-size: 18px; margin-bottom: 12px;">✂️ Detalhes da Reserva</h2>
-          <p style="margin: 6px 0; color: #d4d4d4;"><strong>Cliente:</strong> ${nomeCliente}</p>
-          <p style="margin: 6px 0; color: #d4d4d4;"><strong>WhatsApp:</strong> ${telefoneCliente}</p>
-          ${emailCliente ? `<p style="margin: 6px 0; color: #d4d4d4;"><strong>E-mail:</strong> ${emailCliente}</p>` : ''}
-          <p style="margin: 6px 0; color: #d4d4d4;"><strong>Serviço:</strong> <span style="color: #f59e0b; font-weight: bold;">${resolvedService.name}</span></p>
-          <p style="margin: 6px 0; color: #d4d4d4;"><strong>Profissional:</strong> ${professionalName}</p>
-          <p style="margin: 6px 0; color: #d4d4d4;"><strong>Data:</strong> ${dataFormatada} (${diaSemana})</p>
-          <p style="margin: 6px 0; color: #d4d4d4;"><strong>Horário:</strong> <span style="color: #f59e0b; font-weight: bold;">${horaFormatada}</span></p>
+          <p style="margin: 6px 0; color: #d4d4d4;"><strong>Cliente:</strong> ${escapeHtml(nomeCliente)}</p>
+          <p style="margin: 6px 0; color: #d4d4d4;"><strong>WhatsApp:</strong> ${escapeHtml(telefoneCliente)}</p>
+          ${emailCliente ? `<p style="margin: 6px 0; color: #d4d4d4;"><strong>E-mail:</strong> ${escapeHtml(emailCliente)}</p>` : ''}
+          <p style="margin: 6px 0; color: #d4d4d4;"><strong>Serviço:</strong> <span style="color: #f59e0b; font-weight: bold;">${escapeHtml(resolvedService.name)}</span></p>
+          <p style="margin: 6px 0; color: #d4d4d4;"><strong>Profissional:</strong> ${escapeHtml(professionalName)}</p>
+          <p style="margin: 6px 0; color: #d4d4d4;"><strong>Data:</strong> ${escapeHtml(dataFormatada)} (${escapeHtml(diaSemana)})</p>
+          <p style="margin: 6px 0; color: #d4d4d4;"><strong>Horário:</strong> <span style="color: #f59e0b; font-weight: bold;">${escapeHtml(horaFormatada)}</span></p>
         </div>
 
         <div style="background-color: #171717; padding: 14px; border-radius: 8px; font-size: 12px; color: #a3a3a3; text-align: center;">
@@ -388,32 +499,31 @@ export default async function handler(req: any, res: any) {
       </div>
     `;
 
-    const destinatarios = [EMAIL_DESTINO];
-
     const { data: emailData, error: emailError } = await sendResendEmail({
-      to: destinatarios,
+      to: config.destinatarios,
       subject: `💈 Novo agendamento - ${nomeCliente} (${dataFormatada} às ${horaFormatada})`,
-      html: singleEmailHtml
+      html: singleEmailHtml,
     });
 
+    const emailSent = Boolean(emailData?.id && !emailError);
     if (emailError) {
-      console.error('Aviso ao enviar e-mail com Resend (agendamento avulso salvo no banco):', emailError);
-    } else {
-      console.log('E-mail do agendamento avulso enviado com sucesso:', emailData);
+      console.error('⚠️ [criar-agendamento] Agendamento avulso salvo, mas houve falha no envio de e-mail via Resend:', emailError);
+    } else if (emailSent) {
+      console.log('✅ [criar-agendamento] E-mail do agendamento avulso enviado com sucesso. ID:', emailData?.id);
     }
 
-    return res.status(200).json({ 
-      success: true, 
+    return res.status(200).json({
+      success: true,
       data: singleData,
-      emailId: emailData?.id,
-      emailSent: !emailError
+      emailSent,
+      emailId: emailData?.id || null,
+      emailError: emailError ? emailError.message : null,
     });
-
   } catch (err: any) {
-    console.error('Erro interno no servidor ao processar agendamento:', err);
-    return res.status(500).json({ 
-      error: 'Erro interno no servidor.', 
-      details: err?.message || String(err) 
+    console.error('❌ [criar-agendamento] Erro interno no servidor ao processar agendamento:', err);
+    return res.status(500).json({
+      error: 'Erro interno no servidor.',
+      details: err?.message || String(err),
     });
   }
 }
