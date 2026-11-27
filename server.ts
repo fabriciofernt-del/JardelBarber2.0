@@ -54,8 +54,12 @@ async function startServer() {
           process.env.VITE_SUPABASE_ANON_KEY
       ),
       hasResendApiKey: Boolean((process.env.RESEND_API_KEY || '').trim()),
-      emailRemetente:
-        process.env.EMAIL_REMETENTE || 'Barbearia do Jardel <contato@barbeariadojardel.com.br>',
+      emailRemetenteRaw: process.env.EMAIL_REMETENTE || '(não definido)',
+      emailRemetenteEfetivo:
+        process.env.EMAIL_REMETENTE &&
+        !/@(gmail|hotmail|outlook|live|yahoo|icloud|uol|bol)\./i.test(process.env.EMAIL_REMETENTE)
+          ? process.env.EMAIL_REMETENTE
+          : 'Barbearia do Jardel <contato@barbeariadojardel.com.br>',
       emailDestino: process.env.EMAIL_DESTINO || 'jardeldssbarbeiro@gmail.com',
     });
   });

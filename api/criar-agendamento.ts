@@ -29,10 +29,15 @@ function getConfig() {
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpxcnR5cXNub3NrZXlmY2ZmamR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzEyNjMzOTQsImV4cCI6MjA4NjgzOTM5NH0.lebb9Rx3yed8rxJNTbHluW5nzwsV86iAZHsp5OS0sbo';
 
   const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
-  const emailRemetente = (
-    process.env.EMAIL_REMETENTE ||
-    'Barbearia do Jardel <contato@barbeariadojardel.com.br>'
-  ).trim();
+  const defaultRemetente = 'Barbearia do Jardel <contato@barbeariadojardel.com.br>';
+  const rawRemetente = (process.env.EMAIL_REMETENTE || '').trim();
+  const isInvalidPublicSender = /@(gmail|hotmail|outlook|live|yahoo|icloud|uol|bol)\./i.test(rawRemetente);
+  if (isInvalidPublicSender) {
+    console.warn(
+      `⚠️ [criar-agendamento] EMAIL_REMETENTE configurado com domínio público ("${rawRemetente}"), que o Resend bloqueia. Usando remetente do domínio verificado: ${defaultRemetente}`
+    );
+  }
+  const emailRemetente = !rawRemetente || isInvalidPublicSender ? defaultRemetente : rawRemetente;
   const emailDestinoRaw = (
     process.env.EMAIL_DESTINO ||
     'jardeldssbarbeiro@gmail.com'
