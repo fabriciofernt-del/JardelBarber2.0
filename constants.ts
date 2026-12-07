@@ -19,8 +19,8 @@ export const DEFAULT_TENANT: Tenant = {
 export const DEFAULT_SETTINGS: TenantSettings = {
   id: 1,
   tenant_id: 1,
-  work_start: '09:00',
-  work_end: '20:00',
+  work_start: '08:00',
+  work_end: '20:30',
   slot_step_min: 30,
   buffer_min: 15,
   timezone: 'America/Sao_Paulo',

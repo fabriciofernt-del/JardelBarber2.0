@@ -58,7 +58,7 @@ export const PublicBooking: React.FC = () => {
   const [selectedProfessionalId, setSelectedProfessionalId] = useState<number | null>(null);
   const getNextAvailableDate = () => {
     const d = new Date();
-    while (d.getDay() === 0 || d.getDay() === 1) {
+    while (d.getDay() === 0) {
       d.setDate(d.getDate() + 1);
     }
     return d.toISOString().split('T')[0];
@@ -69,7 +69,7 @@ export const PublicBooking: React.FC = () => {
       const [y, m, d] = baseDateStr.split('-').map(Number);
       const dt = new Date(y, m - 1, d);
       dt.setDate(dt.getDate() + addDays);
-      while (dt.getDay() === 0 || dt.getDay() === 1) {
+      while (dt.getDay() === 0) {
         dt.setDate(dt.getDate() + 1);
       }
       return dt.toISOString().split('T')[0];
@@ -256,11 +256,11 @@ export const PublicBooking: React.FC = () => {
     const slots: string[] = [];
     if (!tenantSettings.work_start || !selectedService || !selectedProfessionalId) return slots;
 
-    // Check if selected date is Sunday (0) or Monday (1)
+    // Check if selected date is Sunday (0)
     const selectedDateObj = new Date(selectedDate + 'T12:00:00');
     const dayOfWeek = selectedDateObj.getDay();
-    if (dayOfWeek === 0 || dayOfWeek === 1) {
-      return slots; // Return empty slots for closed days
+    if (dayOfWeek === 0) {
+      return slots; // Return empty slots for closed days (Domingo)
     }
 
     const [startHour, startMin] = tenantSettings.work_start.split(':').map(Number);
