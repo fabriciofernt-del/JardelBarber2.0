@@ -293,7 +293,7 @@ export const PublicBooking: React.FC = () => {
     let currentMins = startHour * 60 + startMin;
     const endMinsLimit = endHour * 60 + endMin;
 
-    while (currentMins < endMinsLimit) {
+    while (currentMins <= endMinsLimit) {
       const slotStart = currentMins;
       const slotEnd = currentMins + selectedService.duration_min;
 
@@ -704,23 +704,12 @@ export const PublicBooking: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
-                        <button
-                          onClick={() => {
-                            setSelectedServiceId(package4Cortes.id);
-                            initializePackageSlots();
-                            setStep('professional');
-                          }}
-                          className="w-full sm:flex-1 py-3.5 px-4 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs uppercase tracking-wider italic rounded-2xl transition-all shadow-lg shadow-amber-500/20 active:scale-95 flex items-center justify-center gap-2"
-                        >
-                          <Scissors size={15} /> Agendar com este Pacote
-                        </button>
+                      <div className="pt-1">
                         <button
                           onClick={() => handleOpenWhatsAppPackage('Pacote Mensal de 4 Cortes', 100)}
-                          className="w-full sm:w-auto py-3.5 px-4 bg-neutral-950/80 hover:bg-neutral-800 border border-neutral-800 text-neutral-300 hover:text-white font-black text-xs uppercase tracking-wider italic rounded-2xl transition-all flex items-center justify-center gap-2 active:scale-95 shrink-0"
-                          title="Tirar dúvidas ou contratar via WhatsApp"
+                          className="w-full py-4 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider italic rounded-2xl transition-all shadow-lg shadow-emerald-600/20 active:scale-95 flex items-center justify-center gap-2"
                         >
-                          <MessageCircle size={15} className="text-emerald-400" /> Assinar no WhatsApp
+                          <MessageCircle size={16} className="text-white" /> Assinar Pacote via WhatsApp
                         </button>
                       </div>
                     </div>
@@ -773,23 +762,12 @@ export const PublicBooking: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
-                        <button
-                          onClick={() => {
-                            setSelectedServiceId(package4CortesBarba.id);
-                            initializePackageSlots();
-                            setStep('professional');
-                          }}
-                          className="w-full sm:flex-1 py-3.5 px-4 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs uppercase tracking-wider italic rounded-2xl transition-all shadow-lg shadow-amber-500/20 active:scale-95 flex items-center justify-center gap-2"
-                        >
-                          <Crown size={15} /> Agendar com este Pacote
-                        </button>
+                      <div className="pt-1">
                         <button
                           onClick={() => handleOpenWhatsAppPackage('Pacote Mensal de 4 Cortes + Barba', 150)}
-                          className="w-full sm:w-auto py-3.5 px-4 bg-neutral-950/80 hover:bg-neutral-800 border border-neutral-800 text-neutral-300 hover:text-white font-black text-xs uppercase tracking-wider italic rounded-2xl transition-all flex items-center justify-center gap-2 active:scale-95 shrink-0"
-                          title="Tirar dúvidas ou contratar via WhatsApp"
+                          className="w-full py-4 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider italic rounded-2xl transition-all shadow-lg shadow-emerald-600/20 active:scale-95 flex items-center justify-center gap-2"
                         >
-                          <MessageCircle size={15} className="text-emerald-400" /> Assinar no WhatsApp
+                          <MessageCircle size={16} className="text-white" /> Assinar Pacote via WhatsApp
                         </button>
                       </div>
                     </div>
