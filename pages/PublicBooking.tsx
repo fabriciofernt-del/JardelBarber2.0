@@ -315,7 +315,10 @@ export const PublicBooking: React.FC = () => {
           .toString()
           .padStart(2, '0');
         const m = (currentMins % 60).toString().padStart(2, '0');
-        slots.push(`${h}:${m}`);
+        const timeStr = `${h}:${m}`;
+        if (timeStr !== '12:30') {
+          slots.push(timeStr);
+        }
       }
 
       currentMins += stepMin;
@@ -1226,7 +1229,7 @@ export const PublicBooking: React.FC = () => {
                       placeholder="Seu Nome Completo *" 
                       value={clientName} 
                       onChange={e => setClientName(e.target.value)} 
-                      className="w-full bg-neutral-900 border border-neutral-800 p-5 pl-14 rounded-2xl text-white font-bold outline-none focus:border-amber-500 focus:bg-neutral-950 transition-all placeholder:text-neutral-700 italic" 
+                      className="w-full bg-neutral-900 border border-neutral-800 p-5 pl-14 rounded-2xl text-white font-bold outline-none focus:border-amber-500 focus:bg-neutral-950 transition-all placeholder:text-neutral-300 italic" 
                     />
                   </div>
 
@@ -1239,7 +1242,7 @@ export const PublicBooking: React.FC = () => {
                       placeholder="Seu WhatsApp com DDD *" 
                       value={clientPhone} 
                       onChange={e => setClientPhone(e.target.value)} 
-                      className="w-full bg-neutral-900 border border-neutral-800 p-5 pl-14 rounded-2xl text-white font-bold outline-none focus:border-amber-500 focus:bg-neutral-950 transition-all placeholder:text-neutral-700 italic" 
+                      className="w-full bg-neutral-900 border border-neutral-800 p-5 pl-14 rounded-2xl text-white font-bold outline-none focus:border-amber-500 focus:bg-neutral-950 transition-all placeholder:text-neutral-300 italic" 
                     />
                   </div>
 
@@ -1254,7 +1257,7 @@ export const PublicBooking: React.FC = () => {
                       onChange={e => setClientEmail(e.target.value)} 
                       autoComplete="off"
                       name="email_client"
-                      className="w-full bg-neutral-900 border border-neutral-800 p-5 pl-14 rounded-2xl text-white font-bold outline-none focus:border-amber-500 focus:bg-neutral-950 transition-all placeholder:text-neutral-700 italic" 
+                      className="w-full bg-neutral-900 border border-neutral-800 p-5 pl-14 rounded-2xl text-white font-bold outline-none focus:border-amber-500 focus:bg-neutral-950 transition-all placeholder:text-neutral-300 italic" 
                     />
                   </div>
                 </div>
