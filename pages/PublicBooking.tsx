@@ -802,8 +802,8 @@ export const PublicBooking: React.FC = () => {
                     </div>
                     
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-lg font-black uppercase italic text-white group-hover:text-amber-500 transition-colors truncate">{s.name}</h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm sm:text-base font-black uppercase italic text-white group-hover:text-amber-500 transition-colors">{s.name}</h3>
                         {isMonthlyPackage(s.name) && (
                           <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 text-[8px] font-black uppercase tracking-wider border border-amber-500/30">
                             Plano Mensal
