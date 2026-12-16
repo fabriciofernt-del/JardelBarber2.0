@@ -794,9 +794,9 @@ export const PublicBooking: React.FC = () => {
                   <button 
                     key={s.id} 
                     onClick={() => { setSelectedServiceId(s.id); setStep('professional'); }} 
-                    className="w-full group relative overflow-hidden bg-neutral-900/60 backdrop-blur-xl rounded-[2rem] border border-neutral-800 hover:border-amber-500/50 transition-all duration-300 p-4 flex items-center gap-5 text-left hover:bg-neutral-800/80 active:scale-[0.98]"
+                    className="w-full group relative overflow-hidden bg-neutral-900/60 backdrop-blur-xl rounded-[2rem] border border-neutral-800 hover:border-amber-500/50 transition-all duration-300 p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-5 text-left hover:bg-neutral-800/80 active:scale-[0.98]"
                   >
-                    <div className="w-24 h-24 rounded-2xl overflow-hidden shrink-0 border border-neutral-700 group-hover:border-amber-500/30 transition-colors shadow-2xl relative">
+                    <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden shrink-0 border border-neutral-700 group-hover:border-amber-500/30 transition-colors shadow-2xl relative">
                        {s.image_url ? <ImageFallback src={s.image_url} alt={s.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" /> : <div className="w-full h-full bg-neutral-800" />}
                        <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/60 to-transparent"></div>
                     </div>
