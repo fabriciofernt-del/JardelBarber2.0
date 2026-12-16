@@ -95,7 +95,7 @@ export const getServices = async (): Promise<Service[]> => {
     .from('services')
     .select('*')
     .eq('tenant_id', TENANT_ID)
-    .order('name');
+    .order('id');
   
   if (error) {
     console.warn('Warning fetching services:', error.message);
